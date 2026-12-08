@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
+import { cookies } from 'next/headers';
 import NextTopLoader from 'nextjs-toploader';
 import React, { Suspense } from 'react';
 
@@ -7,10 +8,12 @@ import './globals.css';
 
 import { getAuthMode, isPublicAdminAllowed } from '@/lib/auth-mode';
 import { getConfig } from '@/lib/config';
+import { LOCALE_COOKIE_KEY, normalizeLocale } from '@/lib/locale';
 
 import { BangumiSubscriptionProvider } from '@/contexts/BangumiSubscriptionContext';
 import { DownloadManagerProvider } from '@/contexts/DownloadManagerContext';
 import { GlobalCacheProvider } from '@/contexts/GlobalCacheContext';
+import { LocaleProvider } from '@/contexts/LocaleContext';
 
 import { GlobalErrorIndicator } from '../components/GlobalErrorIndicator';
 import NavbarGate from '../components/NavbarGate';
@@ -22,8 +25,14 @@ import TopNavbar from '../components/TopNavbar';
 const inter = Inter({ subsets: ['latin'] });
 export const dynamic = 'force-dynamic';
 
+async function getInitialLocale() {
+  const cookieStore = await cookies();
+  return normalizeLocale(cookieStore.get(LOCALE_COOKIE_KEY)?.value);
+}
+
 // 动态生成 metadata，支持配置更新后的标题变化
 export async function generateMetadata(): Promise<Metadata> {
+  const initialLocale = await getInitialLocale();
   const storageType = process.env.NEXT_PUBLIC_STORAGE_TYPE || 'localstorage';
   const config = await getConfig();
   let siteName = process.env.NEXT_PUBLIC_SITE_NAME || 'DecoTV';
@@ -33,7 +42,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
   return {
     title: siteName,
-    description: '影视聚合',
+    description: initialLocale === 'zh-TW' ? '影視聚合' : '影视聚合',
     manifest: '/manifest.json',
   };
 }
@@ -47,6 +56,7 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const initialLocale = await getInitialLocale();
   const storageType = process.env.NEXT_PUBLIC_STORAGE_TYPE || 'localstorage';
 
   let siteName = process.env.NEXT_PUBLIC_SITE_NAME || 'DecoTV';
@@ -116,7 +126,11 @@ export default async function RootLayout({
   };
 
   return (
-    <html lang='zh-CN' suppressHydrationWarning>
+    <html
+      lang={initialLocale}
+      data-locale={initialLocale}
+      suppressHydrationWarning
+    >
       <head>
         <meta
           name='viewport'
@@ -146,27 +160,29 @@ export default async function RootLayout({
           shadow='0 0 10px #ec4899,0 0 5px #ec4899'
         />
         <GlobalCacheProvider>
-          <ThemeProvider
-            attribute='class'
-            defaultTheme='system'
-            enableSystem
-            disableTransitionOnChange
-          >
-            <DownloadManagerProvider>
-              <BangumiSubscriptionProvider>
-                <SiteProvider siteName={siteName} announcement={announcement}>
-                  <ParticleBackground />
-                  <NavbarGate>
-                    <Suspense fallback={null}>
-                      <TopNavbar />
-                    </Suspense>
-                  </NavbarGate>
-                  {children}
-                  <GlobalErrorIndicator />
-                </SiteProvider>
-              </BangumiSubscriptionProvider>
-            </DownloadManagerProvider>
-          </ThemeProvider>
+          <LocaleProvider initialLocale={initialLocale}>
+            <ThemeProvider
+              attribute='class'
+              defaultTheme='system'
+              enableSystem
+              disableTransitionOnChange
+            >
+              <DownloadManagerProvider>
+                <BangumiSubscriptionProvider>
+                  <SiteProvider siteName={siteName} announcement={announcement}>
+                    <ParticleBackground />
+                    <NavbarGate>
+                      <Suspense fallback={null}>
+                        <TopNavbar />
+                      </Suspense>
+                    </NavbarGate>
+                    {children}
+                    <GlobalErrorIndicator />
+                  </SiteProvider>
+                </BangumiSubscriptionProvider>
+              </DownloadManagerProvider>
+            </ThemeProvider>
+          </LocaleProvider>
         </GlobalCacheProvider>
       </body>
     </html>
